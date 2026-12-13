@@ -166,7 +166,11 @@ const gazeTex = {};
 // 滚动驱动视频：3 段（首页→介绍、介绍→坐下、作品→结尾跌落），按滚动位置逐帧定位
 const vids = {list: [], tex: null, cur: -1, want: -1, wantT: 0, shown: -1, dirty: false};
 function setupVideos() {
-  vids.list.forEach(v => { v.removeAttribute('src'); v.load(); });
+  vids.list.forEach(v => {
+    if (v.ctl) v.ctl.abort();
+    v.removeAttribute('src'); v.load();
+    if (v.blobUrl) URL.revokeObjectURL(v.blobUrl);
+  });
   vids.list = []; vids.cur = vids.want = vids.shown = -1;
   if (vids.tex) { gl.deleteTexture(vids.tex); vids.tex = null; }
   document.body.classList.toggle('has-video', !!CHARACTER.videos);
@@ -175,19 +179,45 @@ function setupVideos() {
   vids.list = CHARACTER.videos.map((src, i) => {
     const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'auto'; v.dataset.src = src;
-    if (i === 0) v.src = src;
     v.addEventListener('seeked', () => { if (i === vids.want) vids.dirty = true; });
     v.addEventListener('loadeddata', () => { if (i === vids.want) vids.dirty = true; });
     return v;
   });
-  // iOS Safari 在用户触摸前不解码视频：首次触摸时播放再暂停一下
-  const prime = () => vids.list.forEach(v => v.src && v.play().then(() => v.pause()).catch(() => {}));
-  addEventListener('touchstart', prime, {once: true, passive: true});
+  vidStart(vids.list[0]);
 }
-function vidStart(v) {
-  if (v.src) return;
-  v.src = v.dataset.src;
-  v.play().then(() => v.pause()).catch(() => {});
+// iOS Safari 可能要等用户触摸才解码视频：播放再暂停一下；没成功的，下次触摸再试
+function vidPrime(v) {
+  if (v.src && !v.primed) v.play().then(() => { v.pause(); v.primed = true; }).catch(() => {});
+}
+addEventListener('touchstart', () => vids.list.forEach(vidPrime), {passive: true});
+// 整段下载成 blob 再播放。Cloudflare Pages 不支持分段请求（Range），
+// 直接用网址时没缓存的视频一跳转就回到第 0 秒，滚动动画会停住不动。
+async function vidStart(v) {
+  if (v.ctl) return;
+  v.ctl = new AbortController();
+  let url = v.dataset.src;
+  try {
+    const res = await fetch(url, {signal: v.ctl.signal});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    if (v.ctl.signal.aborted) return;
+    url = v.blobUrl = URL.createObjectURL(blob);
+  } catch (e) {
+    if (v.ctl.signal.aborted) return; // 横竖屏切换，这段不要了
+    // 下载失败或用 file:// 打开：退回直接用网址
+  }
+  if (v.blobUrl) {
+    // 个别浏览器播不了 blob 视频：报错或 3 秒还读不出时长，就退回直接用网址
+    const direct = () => {
+      if (v.readyState > 0 || v.ctl.signal.aborted || v.src !== v.blobUrl) return;
+      v.src = v.dataset.src;
+      vidPrime(v);
+    };
+    v.addEventListener('error', direct, {once: true});
+    setTimeout(direct, 3000);
+  }
+  v.src = url;
+  vidPrime(v);
 }
 function segRanges() {
   const {jTop, jLen, wTop, oTop, oLen, vh} = L;
@@ -200,7 +230,7 @@ function segRanges() {
 function videoWarm(y) {
   const segs = segRanges();
   vids.list.forEach((v, i) => {
-    if (v.src || !i) return;
+    if (v.ctl || !i) return;
     const prev = vids.list[i - 1];
     if (y > segs[i][0] - L.vh * 2.5 || (prev.src && prev.readyState >= 4)) vidStart(v);
   });
