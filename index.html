@@ -15,7 +15,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
+<noscript><style>.loader{display:none}</style></noscript>
+<div class="loader" id="loader" aria-hidden="true"><p>Weiyu.</p><b id="count">0</b><i></i></div>
 <canvas id="actor" aria-hidden="true"></canvas>
 
 <header class="nav">
@@ -36,7 +37,7 @@
     <div class="stage">
       <div class="hero">
         <p class="kicker">WEIYU ZHOU / ENGINEER · AI · QUANT</p>
-        <h1>THINK IN<br>SYSTEMS.</h1>
+        <h1 data-lines>THINK IN<br>SYSTEMS.</h1>
         <p class="hello">嗨，我是周卫宇。<br>工程出身，做 AI 工具和量化研究。</p>
         <button class="pill" id="openWorks" type="button">打开我的作品文件夹 <span aria-hidden="true">↗</span></button>
       </div>
@@ -53,7 +54,7 @@
 
       <div class="about" id="aboutPanel">
         <p class="kicker">A LITTLE ABOUT ME / 认识一下</p>
-        <h2>ENGINEER<br>TURNED BUILDER.</h2>
+        <h2 data-lines>ENGINEER<br>TURNED BUILDER.</h2>
         <ol class="timeline" id="timeline"></ol>
         <p class="interests">关注方向：金融 · 量化 · 管理 · AI 与大模型</p>
       </div>
@@ -62,9 +63,9 @@
   </section>
 
   <section id="works" class="works">
-    <div class="works-head">
+    <div class="works-head rise">
       <p class="kicker">SELECTED WORK / 作品文件夹</p>
-      <h2>MY<br>PORTFOLIO.</h2>
+      <h2 data-lines>MY<br>PORTFOLIO.</h2>
       <p>四个作品，三类方向。<br>点开文件夹看看。</p>
     </div>
     <button class="folder" id="folder" type="button" aria-label="打开作品文件夹" aria-haspopup="dialog">
@@ -80,10 +81,9 @@
 
   <section id="contact" class="outro">
     <div class="outro-stage">
-      <div class="props" id="props" aria-hidden="true"></div>
-      <div class="outro-copy">
+      <div class="outro-copy rise">
         <p class="kicker">CONTACT / 联系我</p>
-        <h2>LET'S BUILD<br>SOMETHING.</h2>
+        <h2 data-lines>LET'S BUILD<br>SOMETHING.</h2>
         <p>实习、项目合作或接单，都欢迎来信。</p>
         <p class="mail"><a href="mailto:zhouwy24@gmail.com">zhouwy24@gmail.com</a></p>
         <p class="links"><a href="https://github.com/thus-zhou">GitHub · thus-zhou</a></p>
