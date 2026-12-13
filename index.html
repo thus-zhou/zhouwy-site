@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weiyu Zhou 周卫宇</title>
+<meta name="description" content="周卫宇 Weiyu Zhou：工程出身，做 AI 工具和量化研究。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Weiyu Zhou 周卫宇">
+<meta property="og:description" content="工程出身，做 AI 工具和量化研究。">
+<meta property="og:image" content="https://zhouwy.pu.gy/assets/og.jpg">
+<meta name="theme-color" content="#4a4a3f">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<canvas id="actor" aria-hidden="true"></canvas>
+
+<header class="nav">
+  <a class="logo" href="#hello">Weiyu.</a>
+  <nav aria-label="页面导航">
+    <a href="#hello" data-sec="hello">初次见面</a>
+    <a href="#about" data-sec="about">履历</a>
+    <a href="#works" data-sec="works">作品文件夹</a>
+    <a href="#contact" data-sec="contact">联系</a>
+  </nav>
+  <p class="nav-note">AI TOOLS &amp; QUANT RESEARCH<br><span>Open to internships &amp; freelance work.</span></p>
+</header>
+
+<main>
+  <section id="journey" class="journey">
+    <span id="hello" class="anchor" style="top:0"></span>
+    <span id="about" class="anchor" style="top:52%"></span>
+    <div class="stage">
+      <div class="hero">
+        <p class="kicker">WEIYU ZHOU / ENGINEER · AI · QUANT</p>
+        <h1>THINK IN<br>SYSTEMS.</h1>
+        <p class="hello">嗨，我是周卫宇。<br>工程出身，做 AI 工具和量化研究。</p>
+        <button class="pill" id="openWorks" type="button">打开我的作品文件夹 <span aria-hidden="true">↗</span></button>
+      </div>
+      <p class="hero-foot">清华大学水利水电工程系本科在读，辅修经济与金融。写 AI 写作 Agent、校园助手和量化回测，也做漂浮风机模型实验、写运动追踪代码。</p>
+      <div class="hero-side">
+        <h2>MODELS &amp; MARKETS.</h2>
+        <p>从工程模型到市场数据，<br>把复杂问题拆成可以验证的系统。</p>
+      </div>
+      <div class="hero-hint">
+        <h2>HELLO, YOU.</h2>
+        <p>移动鼠标，我会看向你。</p>
+        <p class="look" id="look">LOOKING AT YOU</p>
+      </div>
+
+      <div class="about" id="aboutPanel">
+        <p class="kicker">A LITTLE ABOUT ME / 认识一下</p>
+        <h2>ENGINEER<br>TURNED BUILDER.</h2>
+        <ol class="timeline" id="timeline"></ol>
+        <p class="interests">关注方向：金融 · 量化 · 管理 · AI 与大模型</p>
+      </div>
+      <p class="scroll-cue" id="cue"><i></i>SCROLL / 向下看看<i></i></p>
+    </div>
+  </section>
+
+  <section id="works" class="works">
+    <div class="works-head">
+      <p class="kicker">SELECTED WORK / 作品文件夹</p>
+      <h2>MY<br>PORTFOLIO.</h2>
+      <p>四个作品，三类方向。<br>点开文件夹看看。</p>
+    </div>
+    <button class="folder" id="folder" type="button" aria-label="打开作品文件夹" aria-haspopup="dialog">
+      <span class="f-back"></span>
+      <span class="f-paper p1"><i>AI 工具</i></span>
+      <span class="f-paper p2"><i>量化研究</i></span>
+      <span class="f-paper p3"><i>工程实验</i></span>
+      <span class="f-eyes" aria-hidden="true"><i><b></b></i><i><b></b></i></span>
+      <span class="f-front"><strong>PORTFOLIO — WZ</strong><em aria-hidden="true">→</em></span>
+    </button>
+    <p class="works-foot">点击文件夹展开 · Esc 收起</p>
+  </section>
+
+  <section id="contact" class="outro">
+    <div class="outro-stage">
+      <div class="props" id="props" aria-hidden="true"></div>
+      <div class="outro-copy">
+        <p class="kicker">CONTACT / 联系我</p>
+        <h2>LET'S BUILD<br>SOMETHING.</h2>
+        <p>实习、项目合作或接单，都欢迎来信。</p>
+        <p class="mail"><a href="mailto:zhouwy24@gmail.com">zhouwy24@gmail.com</a></p>
+        <p class="links"><a href="https://github.com/thus-zhou">GitHub · thus-zhou</a></p>
+      </div>
+      <p class="outro-foot">© 2026 Weiyu Zhou · 周卫宇</p>
+    </div>
+  </section>
+</main>
+
+<div class="vault" id="vault" role="dialog" aria-modal="true" aria-labelledby="vaultTitle" hidden>
+  <div class="vault-top">
+    <button class="ghost" id="vaultBack" type="button" hidden>← 返回分类</button>
+    <p class="vault-title" id="vaultTitle">A FOLDER FULL OF IDEAS.</p>
+    <button class="ghost close" id="vaultClose" type="button" aria-label="关闭作品文件夹">关闭 ✕</button>
+  </div>
+  <div class="cats" id="cats"></div>
+  <div class="deck" id="deck" hidden>
+    <div class="deck-track" id="deckTrack"></div>
+    <div class="deck-ctrl">
+      <button class="round" id="prev" type="button" aria-label="上一个作品">←</button>
+      <p id="deckCount">1 / 2</p>
+      <button class="round" id="next" type="button" aria-label="下一个作品">→</button>
+    </div>
+  </div>
+</div>
+
+<div class="detail" id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle" hidden>
+  <article class="d-card">
+    <button class="ghost close" id="dClose" type="button" aria-label="关闭作品详情">关闭 ✕</button>
+    <div class="d-media"><div class="d-main" id="dMain"></div><div class="d-thumbs" id="dThumbs"></div></div>
+    <div class="d-text" id="dText"></div>
+  </article>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>
