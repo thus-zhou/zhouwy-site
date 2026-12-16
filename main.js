@@ -146,8 +146,8 @@ const VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=ve
 const FS = `precision highp float;
 varying vec2 v;
 uniform sampler2D uA,uI,uH1,uH2,uM,uVA,uVB,uW,uP;
-uniform float uIw,uHm,uHw,uV,uVm,uTime,uWater,uPitch,uGrain,uKey;
-uniform vec4 uRect,uBox;uniform vec2 uRes,uFace,uCell;
+uniform float uIw,uHm,uHw,uV,uVm,uTime,uWater,uPitch,uGrain,uKey,uDust,uLight;
+uniform vec4 uRect,uBox;uniform vec2 uRes,uFace,uCell,uPan;
 vec3 clip(vec2 t){return mix(texture2D(uVA,t).rgb,texture2D(uVB,t).rgb,uVm);}
 // 机位不动的片段：和空墙几乎一样的地方直接用空墙，压缩视频每个关键帧的墙面闪动就看不见了
 vec3 steady(vec2 t){
@@ -180,6 +180,22 @@ vec3 scene(vec2 t){
   return c;
 }
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+// 空气里的灰尘：三层远近不同的光点，慢慢往上飘、闪烁，近的跟鼠标视差大一些
+float dust(vec2 f,float t){
+  float a=0.;
+  for(int i=0;i<3;i++){
+    float s=float(i),cs=70.+s*55.;
+    vec2 p=(f+uPan*(.4+.5*s))/cs+vec2(t*(.012+.01*s),-t*(.03+.018*s));
+    vec2 id=floor(p),q=fract(p);
+    float h=hash(id+s*19.7);
+    if(h<.7)continue;
+    vec2 c=vec2(hash(id+3.1+s),hash(id+7.7+s))*.7+.15+.1*vec2(sin(t*.7+h*40.),cos(t*.6+h*30.));
+    float r=.022+.035*fract(h*13.)+s*.01;
+    float tw=.55+.45*sin(t*(.8+h*1.7)+h*50.);
+    a+=smoothstep(r,r*.15,length(q-c))*tw*(.45+.3*s);
+  }
+  return a;
+}
 void main(){
   vec2 s=vec2(v.x,1.-v.y),off=vec2(0.);float hi=0.;
   if(uWater>0.){
@@ -193,6 +209,8 @@ void main(){
   vec2 t=((s-off)*uRes-uRect.xy)/uRect.zw;
   vec3 c=scene(t);
   c+=hi*(.35+c);
+  c*=1.+uLight;
+  if(uDust>0.){vec2 f=gl_FragCoord.xy/uRes.y*1000.;c+=dust(f,uTime)*uDust*smoothstep(.05,.55,v.y)*vec3(1.,.92,.76)*.085;}
   c+=(hash(gl_FragCoord.xy+floor(fract(uTime)*97.)*vec2(17.,31.))-.5)*uGrain;
   gl_FragColor=vec4(c,1.);
 }`;
@@ -405,7 +423,9 @@ async function openHead(c) {
 const film = {clips: [], mode: '', soft: false, head: -1, vel: 0, dir: 1, total: 0, gops: new Map(), live: [], pool: [], busy: false, gen: 0, last: null, loading: false, to: 0, still: 0, loopT: 0};
 
 // n 总帧数；pace 节奏：滚动每走 1/16 段对应到第几帧，按画面动作量算出，换素材后抄 build_film.py 打印的数字；
-// loop 停在段尾时来回播放的帧数；rest 停在段首时来回播放的帧数
+// loop 停在段尾时来回播放的帧数；rest 停在段首时来回播放的帧数。
+// 只按动作量分配时，各小段的帧数相差 4–5 倍，同样的滚动有时是原速、有时快进八九倍。
+// 所以实际的滚动距离七成按视频时间、三成按动作量分（TIME_W），快慢差降到 2 倍以内
 const CLIPS = {
   seg1: {n: 383, pace: [0, 23, 35, 49, 85, 98, 110, 141, 161, 174, 186, 205, 254, 285, 309, 342, 382], loop: 96, key: true},
   seg2: {n: 479, pace: [0, 36, 54, 72, 90, 108, 130, 153, 174, 193, 216, 253, 297, 318, 336, 396, 478], loop: 90},
@@ -415,6 +435,21 @@ const CLIPS = {
   m3: {n: 573, pace: [0, 56, 100, 136, 191, 277, 347, 379, 400, 419, 437, 456, 475, 493, 512, 531, 572]}
 };
 
+const TIME_W = .7, RATE = FPS * 3.6;
+// 每段的滚动进度 u（0–1）对应到帧：u 的分点按“时间 + 动作量”加权
+function paceMap(c) {
+  const k = c.pace.length - 1, w = [];
+  for (let i = 0; i < k; i++) w.push((1 - TIME_W) / k + TIME_W * (c.pace[i + 1] - c.pace[i]) / (c.n - 1));
+  const u = [0];
+  w.forEach(x => u.push(u[u.length - 1] + x));
+  return u.map(x => x / u[k]);
+}
+// 分点之间用单调三次曲线连起来：速度在分点处连续变化，不会一下变快一下变慢；也不会倒退
+function paceSlopes(c) {
+  const k = c.pace.length - 1, d = [];
+  for (let i = 0; i < k; i++) d.push((c.pace[i + 1] - c.pace[i]) / (c.u[i + 1] - c.u[i]));
+  return c.pace.map((_, i) => i === 0 ? d[0] : i === k ? d[k - 1] : 2 / (1 / d[i - 1] + 1 / d[i]));
+}
 function dropGop(id) {
   const g = film.gops.get(id);
   g.f.forEach(e => { if (!e) return; if (e.frame) e.frame.close(); if (e.tex) film.pool.push(e.tex); });
@@ -435,7 +470,9 @@ function setupFilm() {
   Object.assign(film, {clips: [], head: -1, vel: 0, total: 0, live: [], pool: [], busy: false, last: null, loading: false, vtex: null, vclip: null, loopT: 0});
   film.mode = hasCodec ? 'codec' : 'video';
   CHAR.clips.forEach(name => {
-    film.clips.push({...CLIPS[name], src: FILM + name + '.mp4' + VER, start: film.total, ready: false});
+    const c = {...CLIPS[name], u: paceMap(CLIPS[name]), src: FILM + name + '.mp4' + VER, start: film.total, ready: false};
+    c.m = paceSlopes(c);
+    film.clips.push(c);
     film.total += CLIPS[name].n;
   });
 }
@@ -516,7 +553,7 @@ function texOf(e) {
 async function pump() {
   if (film.busy || film.mode !== 'codec') return;
   const h = clamp(Math.floor(film.head), 0, film.total - 1), want = [], v = Math.abs(film.vel);
-  const level = v > 420 ? 0 : v > 130 ? 1 : 2, ahead = film.soft ? 4 : 2, cap = film.soft ? 8 : 5;
+  const level = v > 760 ? 0 : v > 130 ? 1 : 2, ahead = film.soft ? 4 : 2, cap = film.soft ? 8 : 5;
   const add = f => { if (f >= 0 && f < film.total) { const q = groupOf(f); if (q && !want.some(w => w.id === q.id)) want.push(q); } };
   // 沿播放方向一组一组往前走
   const walk = (dir, k) => { for (let f = h, q; k-- > 0 && (q = groupOf(f)); ) { f = dir > 0 ? q.c.start + q.to : q.id - 1; if (f < 0 || f >= film.total) break; add(f); } };
@@ -630,9 +667,14 @@ function segRanges() {
 function filmTarget(y) {
   const R = segRanges();
   for (let i = R.length - 1; i >= 0; i--) if (y >= R[i][0]) {
-    const c = film.clips[i], p = clamp((y - R[i][0]) / Math.max(1, R[i][1] - R[i][0])) * (c.pace.length - 1), k = Math.min(Math.floor(p), c.pace.length - 2);
-    return c.start + mix(c.pace[k], c.pace[k + 1], p - k);
+    const c = film.clips[i], p = clamp((y - R[i][0]) / Math.max(1, R[i][1] - R[i][0]));
+    let k = 0;
+    while (k < c.u.length - 2 && p >= c.u[k + 1]) k++;
+    const du = c.u[k + 1] - c.u[k], s = clamp((p - c.u[k]) / du), s2 = s * s, s3 = s2 * s;
+    film.step = c.pace[k + 1] - c.pace[k];
+    return c.start + (2 * s3 - 3 * s2 + 1) * c.pace[k] + (s3 - 2 * s2 + s) * du * c.m[k] + (-2 * s3 + 3 * s2) * c.pace[k + 1] + (s3 - s2) * du * c.m[k + 1];
   }
+  film.step = 0;
   return 0;
 }
 // 推进播放头，返回这一帧该画的 {a, b, m, show}
@@ -652,7 +694,17 @@ function filmStep(y, dt) {
     to += atEnd ? -k : k;
   } else {
     film.loopT = 0;
-    if (film.still > .15) to = Math.round(to);
+  }
+  // 停下来一会儿，播放头就在原地附近缓慢来回 1–2 帧，人物像在呼吸；一滚动马上收回
+  // 首屏（播放头在开头十几帧里，画面是待机视频）不做，免得把视频帧叠到待机画面上
+  const calm = !reduced && film.still > .5 && !(atEnd || atStart) && to > 16;
+  film.calm = clamp((film.calm || 0) + (calm ? dt / 1.6 : -dt / .25));
+  film.bt = (film.bt || 0) + dt;
+  if (film.calm > 0) {
+    const c = clipAt(Math.floor(to));
+    // 每小段的画面动作量相同：帧数少的小段动作快，来回的帧数要少，看起来幅度才一样
+    const amp = clamp((film.step || 20) * .08, .6, 2.4);
+    to = clamp(to + film.calm * amp * (.75 * Math.sin(film.bt * 1.37) + .25 * Math.sin(film.bt * .53)), Math.max(c.start, 16), c.start + c.n - 1);
   }
   // 还没下载好的段先不进去，停在已有画面的边上
   const at = film.clips.indexOf(clipAt(Math.floor(film.head))), goal = film.clips.indexOf(want);
@@ -661,7 +713,12 @@ function filmStep(y, dt) {
     if (!c.ready) { to = goal > at ? c.start - 1 : c.start + c.n; break; }
   }
   if (reduced) { film.head = to; film.vel = 0; }
-  else [film.head, film.vel] = damp(film.head, to, film.vel, finePointer ? .13 : .17, dt, 400 + Math.abs(to - film.head) * 3);
+  // 速度上限：落后 150 帧以内最快约原速的 3.6 倍，滚得再快也只是平滑地追，不会快进；
+  // 落后越多追得越快（按落后量的平方），一下跳过整页（Home 键、拖滚动条）两三秒追上。damp 的上限参数基本就是最高速度（帧/秒）
+  else {
+    const gap = Math.abs(to - film.head), cap = RATE * Math.max(1, (gap / 150) ** 2);
+    [film.head, film.vel] = damp(film.head, to, film.vel, finePointer ? .16 : .2, dt, cap);
+  }
   if (Math.abs(to - film.head) < .01 && Math.abs(film.vel) < .5) { film.head = to; film.vel = 0; }
   film.head = clamp(film.head, 0, film.total - 1);
   if (Math.abs(film.vel) > 1) film.dir = Math.sign(film.vel);
@@ -722,6 +779,7 @@ const heroEls = $$('.hero>*,.hero-side,.hero-hint,.hero-foot');
 let L = {};
 function layout() {
   const vh = innerHeight;
+  lastY = -1; lastOut = -1;
   L = {
     vw: innerWidth, vh,
     mobile: innerWidth <= 820,
@@ -801,7 +859,7 @@ function lookText(x, y) {
 
 /* ===== 主循环 ===== */
 const navLinks = $$('.nav nav a');
-let last = performance.now(), lastLook = '', lastSec = '', born = 0, lastOut = -1;
+let last = performance.now(), lastLook = '', lastSec = '', born = 0, lastOut = -1, lastY = -1;
 function frame(now) {
   requestAnimationFrame(frame);
   // 慢电脑一帧可能超过 50 毫秒：弹簧和惯性按真实时间走，不跟着变慢
@@ -821,9 +879,10 @@ function frame(now) {
     cue.style.opacity = 1 - span(0, .3, out);
   }
   // 履历：标题一行行升起，条目依次浮现
-  const on = t > .2 && t < 1;
-  aboutP.style.visibility = on ? 'visible' : 'hidden';
-  if (on) {
+  const on = t > .2 && t < 1, moved = y !== lastY;
+  lastY = y;
+  if (moved) aboutP.style.visibility = on ? 'visible' : 'hidden';
+  if (on && moved) {
     const gone = span(.92, 1, t);
     aboutP.style.opacity = 1 - gone;
     aboutP.style.translate = `0 ${(1 - span(.2, .42, t)) * 60 - gone * 70}px`;
@@ -842,15 +901,17 @@ function draw(y, t, dt, now) {
   const {vw, vh} = L, heroW = 1 - span(0, .07, t), sec = now / 1000;
   // 镜头：入场时从近处拉开，之后极慢地浮动，并随鼠标轻轻平移
   const intro = reduced ? 1 : born ? outExpo(clamp((now - born) / 2400)) : 0;
-  const zoom = reduced ? 1 : (1.022 + Math.sin(sec * .23) * .003) * mix(1.16, 1, intro);
+  // 镜头像手持一样极轻地呼吸、漂移，画面停着时也是活的
+  const zoom = reduced ? 1 : (1.034 + Math.sin(sec * .83) * .0042 + Math.sin(sec * .31) * .0025) * mix(1.16, 1, intro);
+  const driftX = reduced ? 0 : Math.sin(sec * .37) * 3.2 + Math.sin(sec * .17) * 2, driftY = reduced ? 0 : Math.cos(sec * .29) * 2.4;
   const h = Math.max(vh, vw / actor.aspect) * zoom, w = h * actor.aspect;
   const track = finePointer && ptr.has && !reduced;
   [pan.x, pan.vx] = damp(pan.x, track ? ptr.x / vw * 2 - 1 : 0, pan.vx, .7, dt);
   [pan.y, pan.vy] = damp(pan.y, track ? ptr.y / vh * 2 - 1 : 0, pan.vy, .7, dt);
   // 窗口比图窄很多时，把人物挪到中间
   const cx = w > vw * 1.1 && L.mobile ? vw * .5 - (CHAR.focus - .5) * w : vw * .5;
-  const left = clamp(cx - w / 2 - pan.x * Math.min(w * .008, 14), vw - w, 0);
-  const top = clamp((vh - h) / 2 - pan.y * Math.min(h * .008, 9), vh - h, 0);
+  const left = clamp(cx - w / 2 - pan.x * Math.min(w * .008, 14) + driftX, vw - w, 0);
+  const top = clamp((vh - h) / 2 - pan.y * Math.min(h * .008, 9) + driftY, vh - h, 0);
 
   // 视线：鼠标两秒多不动，就转回来看着你
   let gx = 0, gy = 0;
@@ -912,6 +973,9 @@ function draw(y, t, dt, now) {
   gl.uniform1f(u.uVm, fr ? fr.m : 0);
   gl.uniform1f(u.uTime, sec);
   gl.uniform1f(u.uGrain, .036);
+  gl.uniform1f(u.uDust, reduced ? 0 : intro);
+  gl.uniform1f(u.uLight, reduced ? 0 : Math.sin(sec * .55) * .011 + Math.sin(sec * 1.3) * .004);
+  gl.uniform2f(u.uPan, pan.x * 40 * sx, -pan.y * 30 * sx);
   gl.uniform1f(u.uWater, water.on && water.calm < 5 ? 1 : 0);
   gl.uniform2f(u.uCell, 1 / Math.max(1, water.w), 1 / Math.max(1, water.h));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -1120,5 +1184,6 @@ async function start() {
 }
 addEventListener('resize', resize);
 addEventListener('load', layout);
+if (/[?&]debug\b/.test(location.search)) window.__site = {film, glide, get L() { return L; }};
 start();
 }
